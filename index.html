@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TASK_ALTHOLD en Heptagon : banc de vol interactif</title>
+<meta name="description" content="Simulation interactive de la tâche ALT_HOLD de Betaflight portée en Heptagon (langage synchrone) : ordonnancement, repli à 20 ms, CONDACT merge + fby, tick par tick. Interactive simulation of Betaflight's altitude hold task ported to Heptagon.">
+<meta property="og:title" content="TASK_ALTHOLD in Heptagon: interactive flight bench">
+<meta property="og:description" content="Betaflight's altitude hold task ported to a synchronous language, simulated tick by tick. EIDD, Université Paris Cité, 2026.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='13' width='26' height='4' rx='2' fill='%232B3446'/%3E%3Crect x='11' y='11' width='10' height='9' fill='%234F81BD'/%3E%3Cellipse cx='5' cy='10' rx='5' ry='2' fill='%237FB8E6'/%3E%3Cellipse cx='27' cy='10' rx='5' ry='2' fill='%237FB8E6'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Carlito:wght@400;700&family=Inconsolata:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1622);--ink:light-dark(#111,#e8edf5);--mute:light-dark(#6b6b6b,#9aa6b8);--line:light-dark(#d9dee6,#2a3647);--card:light-dark(#fff,#151e2c);--blue:#4F81BD;--blued:#385D8A;--red:light-dark(#E00000,#ff5a5a);--fb:light-dark(#C46A12,#f0a050);--ok:light-dark(#2E8B57,#4cc98a);--soft:light-dark(#EEF3FA,#1b2a40)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Carlito,Calibri,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,14px);max-width:1240px;margin:0 auto}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;font-weight:400;margin:0 0 6px;text-wrap:balance}
+h2{font-size:20px;font-weight:700;margin:0 0 10px}
+.sub{color:var(--mute);margin:0 0 18px}
+a{color:var(--blue)}
+code,.mono{font-family:Inconsolata,Consolas,monospace}
+.lang{display:flex;border:1.5px solid var(--line);border-radius:6px;overflow:hidden;flex:none}
+.lang button{font:inherit;font-size:15px;font-weight:700;min-height:36px;min-width:44px;border:0;background:var(--card);color:var(--mute);cursor:pointer}
+.lang button[aria-pressed=true]{background:var(--blue);color:#fff}
+.about{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;margin:0 0 22px}
+.about p{margin:0 0 8px}
+.team{list-style:none;margin:0;padding:0;font-size:16px}
+.team li{display:grid;grid-template-columns:4.8em minmax(0,1fr);gap:4px;padding:4px 0;border-bottom:1px solid var(--line)}
+.team li:last-child{border:0}
+.team b{display:inline-block;min-width:4.8em}
+.team .me b{color:var(--blue)}
+.demos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.demo{font:inherit;text-align:left;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:6px;padding:10px 12px;cursor:pointer;min-height:44px}
+.demo b{display:block;font-size:18px}.demo span{display:block;color:var(--mute);font-size:14px}
+.demo .sl{display:inline-block;margin-top:4px;font-size:13px;color:var(--blue);font-weight:700;font-style:normal}
+.demo[aria-pressed=true]{border:2px solid var(--blue);background:var(--soft)}
+.demo:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.look{margin:12px 0 0;padding:10px 14px;background:var(--soft);border-radius:6px;font-size:17px;min-height:3.2em}
+.look b{color:var(--blue)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
+.ctl button,.ctl select{font:inherit;font-size:16px;min-height:40px;padding:0 14px;border-radius:6px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.ctl .main{background:var(--blue);border-color:var(--blued);color:#fff;font-weight:700}
+#snd[aria-pressed=true]{border:2px solid var(--blue);color:var(--blue);font-weight:700}
+.grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px}
+.card{background:var(--card);border:1.5px solid var(--line);border-radius:8px;padding:14px}
+.fig{position:relative;min-height:380px;border-radius:8px;overflow:hidden;border:1.5px solid var(--line)}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.hud{position:absolute;left:10px;top:10px;display:flex;flex-wrap:wrap;gap:6px}
+.tag{background:#ffffffe0;color:#111;border-radius:4px;padding:2px 8px;font-size:15px;font-weight:700}
+.tag.cut{background:#E00000;color:#fff}
+.banner{position:absolute;left:10px;right:10px;bottom:10px;background:#E00000;color:#fff;border-radius:6px;padding:8px 12px;font-weight:700;display:none}
+.banner.on{display:block}
+.chain{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px;align-items:stretch}
+.bx{border:1.5px solid var(--ink);border-radius:6px;padding:8px 6px;text-align:center;font-size:15px;position:relative;background:var(--card);transition:background .15s,border-color .15s}
+.bx b{display:block;font-size:15px;overflow-wrap:anywhere}.bx span{display:block;font-size:14px;color:var(--mute)}
+.bx.us{background:var(--blue);border-color:var(--blued);color:#fff}.bx.us span{color:#e6eefa}
+.bx.us.dim{background:var(--soft);color:var(--ink);border-color:var(--blue)}.bx.us.dim span{color:var(--mute)}
+.bx.lost{border-color:var(--red);color:var(--red)}.bx.lost span{color:var(--red)}
+.chain .bx:not(:last-child)::after{content:"";position:absolute;right:-19px;top:50%;border:6px solid transparent;border-left:10px solid var(--ink);transform:translateY(-50%)}
+.chain .bx:not(:last-child)::before{content:"";position:absolute;right:-12px;top:50%;width:10px;height:2px;background:var(--ink)}
+.under{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px;margin-top:22px}
+.under .bx{grid-column:2}.under .bx::before{content:"";position:absolute;left:calc(50% - 1px);top:-14px;width:2px;height:12px;background:var(--ink)}
+.under .bx::after{content:"";position:absolute;left:calc(50% - 6px);top:-22px;border:6px solid transparent;border-bottom:9px solid var(--ink)}
+.sel{margin:14px 0 0;font-size:16px}.sel code{background:var(--soft);padding:2px 6px;border-radius:4px}
+.pilot{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:14px;padding-top:12px;border-top:1.5px solid var(--line)}
+.pilot button{font:inherit;min-height:44px;padding:0 14px;border-radius:6px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.pilot button[aria-checked=true]{background:var(--blue);color:#fff;border-color:var(--blued)}
+.pilot input{width:min(220px,100%);accent-color:var(--blue)}
+.mute{color:var(--mute);font-size:15px}
+.scroll{overflow-x:auto}
+table.ck{border-collapse:collapse;width:100%;font-size:15px}
+.ck th,.ck td{border-bottom:1px solid var(--line);padding:5px 6px;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ck th:first-child,.ck td:first-child{text-align:left;color:var(--mute);font-weight:400;background:var(--card)}
+.ck thead th{border-bottom:2px solid var(--blue);font-weight:700}
+.ck td.t{color:var(--ok);font-weight:700}.ck td.f{color:var(--mute)}.ck td.cut{background:color-mix(in srgb,var(--red) 12%,transparent)}
+.ck td.fbk{color:var(--fb);font-weight:700}.ck td.k1000{color:var(--red);font-weight:700}
+.ck td.now{box-shadow:inset 0 0 0 2px var(--blue)}
+.ck tr.sep td{border-top:2px solid var(--line)}
+.chart{position:relative;height:200px}.chart>canvas{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;color:var(--mute);margin-top:6px}
+.legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px}
+.foot{color:var(--mute);font-size:14px;margin-top:14px}
+@media(max-width:900px){.grid,.about{grid-template-columns:minmax(0,1fr)}.demos{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.chain,.under{gap:16px}.bx,.bx b{font-size:13px}.bx span{font-size:12px}.fig{min-height:300px}}
+@media (prefers-reduced-motion:reduce){.bx{transition:none}}
+</style></head><body>
+<div class="band">
+<div class="top">
+ <h1 data-i="h1"></h1>
+ <div class="lang" role="group" aria-label="Langue / Language"><button data-l="fr" aria-pressed="true">FR</button><button data-l="en" aria-pressed="false">EN</button></div>
+</div>
+<p class="sub" data-i="sub"></p>
+
+<div class="about">
+ <div class="card">
+  <h2 data-i="aboutH"></h2>
+  <p data-i="about1"></p>
+  <p data-i="about2"></p>
+  <p class="mute" style="margin:0" data-i="about3"></p>
+ </div>
+ <div class="card">
+  <h2 data-i="teamH"></h2>
+  <ul class="team">
+   <li><b>Saviola</b> <span data-i="p1"></span></li>
+   <li><b>Rama</b> <span data-i="p2"></span></li>
+   <li><b>Lina</b> <span data-i="p3"></span></li>
+   <li class="me"><b>Ismail</b> <span data-i="p4"></span></li>
+  </ul>
+  <p class="mute" style="margin:8px 0 0" data-i="teamF"></p>
+ </div>
+</div>
+
+<h2 data-i="demosH"></h2>
+<div class="demos">
+ <button class="demo" data-d="ok" aria-pressed="true"><b data-i="d1"></b><span data-i="d1s"></span><em class="sl" data-i="d1l"></em></button>
+ <button class="demo" data-d="nofb"><b data-i="d2"></b><span data-i="d2s"></span><em class="sl" data-i="d2l"></em></button>
+ <button class="demo" data-d="nohold"><b data-i="d3"></b><span data-i="d3s"></span><em class="sl" data-i="d3l"></em></button>
+ <button class="demo" data-d="merge"><b data-i="d4"></b><span data-i="d4s"></span><em class="sl" data-i="d4l"></em></button>
+</div>
+<p class="look" id="look"></p>
+
+<div class="ctl">
+ <button class="main" id="play"></button><button id="tick" data-i="tick1"></button><button id="again" data-i="again"></button>
+ <select id="spd"><option value="0.05"></option><option value="0.1" selected></option><option value="0.5"></option><option value="1"></option></select>
+ <button id="snd" aria-pressed="false"></button>
+</div>
+
+<div class="grid">
+ <div class="fig"><canvas id="cv" role="img"></canvas>
+  <div class="hud"><span class="tag" id="hMode">ALT_HOLD</span><span class="tag" id="hZ">0 cm</span><span class="tag" id="hT">tick 0</span><span class="tag cut" id="hCut" hidden data-i="lost"></span></div>
+  <div class="banner" id="ban"></div></div>
+
+ <div class="card">
+  <h2 data-i="chainH"></h2>
+  <div class="chain">
+   <div class="bx" id="cE"><b>TASK_POSITION</b><span></span></div>
+   <div class="bx us" id="cA"><b>TASK_ALTHOLD</b><span></span></div>
+   <div class="bx"><b>Mixer</b><span data-i="to4"></span></div>
+   <div class="bx" id="cM"><b data-i="motors"></b><span>1500 PWM</span></div>
+  </div>
+  <div class="under"><div class="bx" id="cK"><b data-i="stickB"></b><span>1500</span></div></div>
+  <p class="sel" id="sel"></p>
+  <div class="pilot">
+   <button id="sw" role="switch" aria-checked="true"></button>
+   <label class="mute"><span data-i="thr"></span> <span class="mono" id="stkV">1500</span><br><input type="range" id="stk" min="1000" max="2000" step="10" value="1500"></label>
+   <span class="mute" data-i="keys"></span>
+  </div>
+ </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+ <h2 data-i="ckH"></h2>
+ <div class="scroll"><table class="ck" id="ck"></table></div>
+ <p class="mute" style="margin:8px 0 0" data-i="ckF"></p>
+</div>
+
+<div class="card" style="margin-top:16px">
+ <h2 data-i="chH"></h2>
+ <div class="chart"><canvas id="ch" role="img"></canvas></div>
+ <div class="legend"><span><i style="background:var(--blue)"></i>cmd_pwm</span><span><i style="background:var(--ok)"></i><span data-i="stickL"></span></span><span><i style="background:var(--red);opacity:.3;height:10px"></i><span data-i="cutL"></span></span></div>
+</div>
+<p class="foot" data-i="foot"></p>
+</div>
+<script>
+{
+const TX={
+fr:{
+ title:'TASK_ALTHOLD en Heptagon : banc de vol interactif',
+ h1:'Banc de vol : TASK_ALTHOLD tick par tick',
+ sub:'La tâche de maintien d\'altitude d\'un drone Betaflight, portée en Heptagon, et simulée en direct dans le navigateur.',
+ aboutH:'Le projet',
+ about1:'<a href="https://github.com/betaflight/betaflight">Betaflight</a> est le firmware open source des drones FPV. Sa tâche <b>TASK_ALTHOLD</b> tient l\'altitude : elle reçoit l\'altitude estimée par TASK_POSITION, calcule une commande avec un PID et l\'envoie au mixer, qui la répartit sur les 4 moteurs.',
+ about2:'Nous l\'avons réécrite en <b>Heptagon</b>, un langage synchrone de la famille de Lustre. Le point délicat est l\'ordonnancement : l\'estimateur ne donne pas une mesure à chaque tick. Le code dit quand calculer (<code>run_step</code>), quoi garder entre deux calculs (<code>merge</code> + <code>fby</code>, le motif CONDACT) et quoi faire si le capteur se tait (repli à 20 ms). Le code généré passe les tests de comparaison avec l\'implémentation C de référence.',
+ about3:'Projet du cours Système Avancé, EIDD (Université Paris Cité), décembre 2026.',
+ teamH:'L\'équipe',
+ p1:'Activation du mode et transitions',
+ p2:'Consigne d\'altitude',
+ p3:'Régulation (PID) et saturations',
+ p4:'Ordonnancement : run_step, repli, CONDACT, manette. Ce banc de vol.',
+ teamF:'Projet en équipe de 4, chacun une partie du node Heptagon.',
+ demosH:'Quatre démos',
+ d1:'Notre code',d1s:'Coupure du capteur : le repli à 20 ms et held_pid tiennent le drone',d1l:'Soutenance : slides 7 et 8',
+ d2:'Sans repli',d2s:'run_step = estimator_new_data seulement',d2l:'Soutenance : slide 14',
+ d3:'Sans merge + fby',d3s:'Rien ne garde la sortie entre deux calculs',d3l:'Soutenance : slide 7',
+ d4:'Manette via le merge',d4s:'Mode manuel, la manette n\'est lue qu\'aux calculs',d4l:'Soutenance : slide 7, question',
+ look:{
+  ok:['<b>Avant la coupure :</b> une donnée à chaque tick, run_step toujours vrai.','<b>Pendant la coupure :</b> run_step vrai un tick sur deux (repli à 20 ms, en orange). Entre deux, held_pid répète la dernière valeur. Le drone tient.','<b>Après :</b> les données reviennent, le drone a tenu sa consigne.'],
+  nofb:['<b>Avant la coupure :</b> rien ne change, une donnée à chaque tick.','<b>Pendant la coupure :</b> plus aucun calcul, la ligne step reste vide. La commande est figée, la rafale pousse le drone vers le sol.','<b>Après :</b> si le drone a survécu, les calculs reprennent.'],
+  nohold:['<b>Avant la coupure :</b> rien ne change, on calcule à chaque tick.','<b>Pendant la coupure :</b> un tick sur deux sans calcul, et sans merge + fby rien ne garde la sortie : les moteurs tombent à 1000 (en rouge). Courbe en dents de scie.','<b>Après :</b> on recalcule à chaque tick.'],
+  merge:['<b>Mode manuel, un calcul tous les 10 ticks (100 ms).</b> La manette bouge toute seule (ligne verte). Ici elle ne passe que par le merge : cmd_pwm (bleu) avance en escalier, avec du retard. Dans notre code, cmd_pwm suit la manette à chaque tick.']},
+ pause:'Pause',play:'Lecture',tick1:'1 tick',again:'Rejouer',
+ spd:['Ralenti x0,05','Ralenti x0,1','Ralenti x0,5','Temps réel'],spdA:'Vitesse',
+ sndOff:'Son : coupé',sndOn:'Son : moteur',
+ lost:'capteur perdu',
+ cvA:'Le drone, sa consigne d\'altitude et le sol',
+ chainH:'Dans Betaflight, à ce tick',
+ to4:'vers 4 moteurs',motors:'Moteurs',stickB:'Manette',
+ thr:'Manette des gaz',
+ keys:'Clavier : ↑ ↓ manette, A ALT_HOLD, Espace pause, T un tick, S son',
+ ckH:'CONDACT, cycle par cycle',
+ ckF:'Un cycle = un tick de 10 ms. Case vide : le node gelé ne produit rien, c\'est le <code>fby</code> qui remplit held_pid. Vert : donnée, orange : repli, rouge : capteur coupé. Cadre bleu : le tick actuel.',
+ chH:'Commande moteurs',chA:'cmd_pwm comparé à la manette, coupures en rouge',
+ stickL:'manette',cutL:'capteur coupé',
+ foot:'Illustration en JavaScript : physique sur l\'axe vertical seulement et PID simplifié, ce n\'est pas le code Heptagon exact. L\'ordonnancement, lui, suit task_althold : run_step, held_pid, held_active, et la manette lue à chaque tick. <a href="https://github.com/finere-dem/althold-simulator">Code de cette page</a>.',
+ rowData:'donnée estimateur',rowCyc:'cycle',rowStick:'manette',
+ modeOn:'ALT_HOLD actif',modeOff:'Mode manuel',
+ eCut:'silence (coupure)',eNew:'nouvelle donnée',eNone:'pas de donnée',
+ aRun:'run_step = vrai',aFb:' (repli)',aFrz:'run_step = faux, gelé',read:'lue : ',
+ selOn:'Mode actif : <code>cmd_pwm = held_pid</code>',sel1000:', retombé à 1000',selFby:', valeur gardée par le fby',
+ selOff:'Mode inactif : <code>cmd_pwm = clamp(manette)</code>',selOld:', vieille valeur lue au dernier calcul',selNow:', lue à ce tick',
+ swOn:'ALT_HOLD demandé',swOff:'Manuel demandé',
+ target:'consigne ',
+ crNofb:'Sans repli, aucun calcul pendant la coupure : la commande est restée figée.',crNohold:'Sans merge + fby, les moteurs retombaient à 1000 entre deux calculs.',crOther:'Le drone a touché le sol trop vite.',
+ crash:(v,k,m)=>`Crash à ${v} m/s au tick ${k}. ${m}`,dec:','
+},
+en:{
+ title:'TASK_ALTHOLD in Heptagon: interactive flight bench',
+ h1:'Flight bench: TASK_ALTHOLD tick by tick',
+ sub:'The altitude hold task of a Betaflight drone, ported to Heptagon and simulated live in the browser.',
+ aboutH:'The project',
+ about1:'<a href="https://github.com/betaflight/betaflight">Betaflight</a> is the open source firmware for FPV drones. Its <b>TASK_ALTHOLD</b> task holds altitude: it takes the altitude estimated by TASK_POSITION, computes a command with a PID controller and sends it to the mixer, which spreads it over the 4 motors.',
+ about2:'We rewrote it in <b>Heptagon</b>, a synchronous language from the Lustre family. The hard part is scheduling: the estimator does not deliver a sample on every tick. The code states when to compute (<code>run_step</code>), what to hold between two computations (<code>merge</code> + <code>fby</code>, the CONDACT pattern) and what to do when the sensor goes silent (20 ms fallback). The generated code passes the comparison tests against the reference C implementation.',
+ about3:'Advanced Systems course project, EIDD engineering school (Université Paris Cité), December 2026.',
+ teamH:'The team',
+ p1:'Mode activation and transitions',
+ p2:'Altitude target',
+ p3:'Control loop (PID) and saturations',
+ p4:'Scheduling: run_step, fallback, CONDACT, pilot stick. This flight bench.',
+ teamF:'Team of 4, each owning one part of the Heptagon node.',
+ demosH:'Four demos',
+ d1:'Our code',d1s:'Sensor dropout: the 20 ms fallback and held_pid keep the drone up',d1l:'Defense: slides 7 and 8',
+ d2:'No fallback',d2s:'run_step = estimator_new_data only',d2l:'Defense: slide 14',
+ d3:'No merge + fby',d3s:'Nothing holds the output between two computations',d3l:'Defense: slide 7',
+ d4:'Stick through the merge',d4s:'Manual mode, the stick is only read when computing',d4l:'Defense: slide 7, question',
+ look:{
+  ok:['<b>Before the dropout:</b> one sample per tick, run_step always true.','<b>During the dropout:</b> run_step is true every other tick (20 ms fallback, in orange). In between, held_pid repeats the last value. The drone holds.','<b>After:</b> samples are back, the drone held its target.'],
+  nofb:['<b>Before the dropout:</b> nothing changes, one sample per tick.','<b>During the dropout:</b> no computation at all, the step row stays empty. The command is frozen and the gust pushes the drone down.','<b>After:</b> if the drone survived, computations resume.'],
+  nohold:['<b>Before the dropout:</b> nothing changes, we compute on every tick.','<b>During the dropout:</b> every other tick has no computation, and without merge + fby nothing holds the output: motors drop to 1000 (in red). Sawtooth curve.','<b>After:</b> we compute on every tick again.'],
+  merge:['<b>Manual mode, one computation every 10 ticks (100 ms).</b> The stick moves by itself (green line). Here it only goes through the merge: cmd_pwm (blue) moves in steps, with lag. In our code, cmd_pwm follows the stick on every tick.']},
+ pause:'Pause',play:'Play',tick1:'1 tick',again:'Replay',
+ spd:['Slow x0.05','Slow x0.1','Slow x0.5','Real time'],spdA:'Speed',
+ sndOff:'Sound: off',sndOn:'Sound: motor',
+ lost:'sensor lost',
+ cvA:'The drone, its altitude target and the ground',
+ chainH:'Inside Betaflight, at this tick',
+ to4:'to 4 motors',motors:'Motors',stickB:'Pilot stick',
+ thr:'Throttle stick',
+ keys:'Keyboard: ↑ ↓ stick, A ALT_HOLD, Space pause, T one tick, S sound',
+ ckH:'CONDACT, cycle by cycle',
+ ckF:'One cycle = one 10 ms tick. Empty cell: the frozen node produces nothing, the <code>fby</code> fills held_pid. Green: sample, orange: fallback, red: sensor cut. Blue frame: current tick.',
+ chH:'Motor command',chA:'cmd_pwm compared with the stick, dropouts in red',
+ stickL:'pilot stick',cutL:'sensor cut',
+ foot:'JavaScript illustration: vertical axis physics only and a simplified PID, not the exact Heptagon code. The scheduling does follow task_althold: run_step, held_pid, held_active, and the stick read on every tick. <a href="https://github.com/finere-dem/althold-simulator">Source of this page</a>.',
+ rowData:'estimator sample',rowCyc:'cycle',rowStick:'pilot stick',
+ modeOn:'ALT_HOLD active',modeOff:'Manual mode',
+ eCut:'silent (dropout)',eNew:'new sample',eNone:'no sample',
+ aRun:'run_step = true',aFb:' (fallback)',aFrz:'run_step = false, frozen',read:'read: ',
+ selOn:'Active mode: <code>cmd_pwm = held_pid</code>',sel1000:', dropped to 1000',selFby:', value held by the fby',
+ selOff:'Inactive mode: <code>cmd_pwm = clamp(stick)</code>',selOld:', stale value read at the last computation',selNow:', read at this tick',
+ swOn:'ALT_HOLD requested',swOff:'Manual requested',
+ target:'target ',
+ crNofb:'Without fallback, no computation during the dropout: the command stayed frozen.',crNohold:'Without merge + fby, the motors dropped to 1000 between two computations.',crOther:'The drone hit the ground too fast.',
+ crash:(v,k,m)=>`Crash at ${v} m/s on tick ${k}. ${m}`,dec:'.'
+}};
+const qs=new URLSearchParams(location.search).get('lang');
+let LG=(qs==='en'||qs==='fr')?qs:(()=>{try{const s=localStorage.getItem('althold-lang');if(s)return s}catch(e){}return /^fr/i.test(navigator.language||'')?'fr':'en'})();
+let L=TX[LG];
+const G=981,TICK=10000,NC=14,KP=2,KI=0.8,KD=1.5,VMAX=100;
+const CUT={v:'fb',man:false,z:500,every:1,fb:20,cut:[0.4,3],gust:250};
+const DEMOS={ok:{...CUT},nofb:{...CUT,v:'nofb'},nohold:{...CUT,v:'nohold'},merge:{v:'merge',man:true,z:350,every:10,fb:100,cut:null,gust:0}};
+const $=id=>document.getElementById(id);
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const css=n=>getComputedStyle(document.body).getPropertyValue(n).trim()||'#888';
+let demo='ok',D=DEMOS.ok,playing=true,speed=0.1,S,lastK=-1,crashInfo=null;
+function applyLang(){
+ L=TX[LG];document.documentElement.lang=LG;document.title=L.title;
+ document.querySelectorAll('[data-i]').forEach(e=>e.innerHTML=L[e.dataset.i]);
+ document.querySelectorAll('.lang button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===LG));
+ [...$('spd').options].forEach((o,i)=>o.textContent=L.spd[i]);$('spd').setAttribute('aria-label',L.spdA);
+ $('stk').setAttribute('aria-label',L.thr);$('cv').setAttribute('aria-label',L.cvA);$('ch').setAttribute('aria-label',L.chA);
+ $('play').textContent=playing?L.pause:L.play;$('snd').textContent=snd?L.sndOn:L.sndOff;
+ if(S){syncPilot();lastK=-1;ui();if(crashInfo)showCrash()}
+}
+function setLang(l){LG=l;try{localStorage.setItem('althold-lang',l)}catch(e){}const u=new URL(location.href);u.searchParams.set('lang',l);history.replaceState(null,'',u);applyLang()}
+function reset(){
+ D=DEMOS[demo];crashInfo=null;
+ S={t:0,k:0,z:D.z,v:0,prev:0,act:!D.man,modeReq:!D.man,stick:1500,auto:D.man,target:D.z,integ:0,held:1500,hs:1500,out:1500,hist:[],cols:[],crash:false,ph:0,cur:null};
+ lastK=-1;$('ban').className='banner';playing=true;$('play').textContent=L.pause;syncPilot();
+ document.querySelectorAll('.demo').forEach(b=>b.setAttribute('aria-pressed',b.dataset.d===demo));
+ $('ck').innerHTML='';
+}
+const inCutAt=ts=>!!D.cut&&ts>=D.cut[0]&&ts<D.cut[0]+D.cut[1];
+function doTick(){
+ const t=S.k*TICK,ts=t/1e6,inCut=inCutAt(ts);
+ if(S.auto)S.stick=Math.round((1500+130*Math.sin(2*Math.PI*ts/1.4))/10)*10;
+ const data=!inCut&&S.k%D.every===0,delta=t-S.prev;
+ const run=data||(D.v!=='nofb'&&delta>=D.fb*1000);
+ let step=null;
+ if(run){
+  const dt=(delta<=0?TICK:clamp(delta,TICK/4,4*TICK))/1e6;
+  if(S.modeReq){
+   if(!S.act){S.target=S.z;S.integ=0}
+   const dev=S.stick-1500,tv=Math.abs(dev)<=50?0:Math.sign(dev)*(Math.abs(dev)-50)/450*VMAX;
+   S.target=clamp(S.target+tv*dt,0,1400);
+   const e=S.target-S.z;
+   S.integ=clamp(S.integ+KI*e*dt*5,-400,400);
+   S.held=clamp(1500+KP*e+S.integ-KD*S.v,1000,2000);
+  }
+  S.act=S.modeReq;S.hs=S.stick;S.prev=t;step=S.held;click(data);
+ }
+ const pid=run?S.held:(D.v==='nohold'?1000:S.held);
+ const man=clamp(D.v==='merge'?S.hs:S.stick,1000,2000);
+ S.out=S.act?pid:man;
+ S.cur={k:S.k,run,data,inCut,delta,act:S.act,stick:S.stick,man,pid,step};
+ S.cols.push(S.cur);if(S.cols.length>NC)S.cols.shift();
+ S.hist.push({t:ts,cut:inCut,cmd:S.out,stk:S.stick});if(S.hist.length>600)S.hist.shift();
+ S.k++;
+}
+function physics(dt){
+ const a=G*(S.out-1000)/500-G-0.6*S.v-(inCutAt(S.t/1e6)?D.gust:0);
+ S.v+=a*dt;S.z+=S.v*dt;
+ if(S.z<=0){if(S.v<-180&&!S.crash)crash();S.z=0;S.v=Math.max(0,S.v)}
+ if(S.z>1400){S.z=1400;S.v=Math.min(0,S.v)}
+}
+function crash(){
+ S.crash=true;playing=false;$('play').textContent=L.play;
+ crashInfo={v:-S.v/100,k:S.k};showCrash();
+}
+function showCrash(){
+ const m=D.v==='nofb'?L.crNofb:D.v==='nohold'?L.crNohold:L.crOther;
+ $('ban').textContent=L.crash(crashInfo.v.toFixed(1).replace('.',L.dec),crashInfo.k,m);$('ban').className='banner on';
+}
+function advance(us){while(us>0&&!S.crash){if(S.t>=S.k*TICK)doTick();const d=Math.min(1000,us,S.k*TICK-S.t);physics(d/1e6);S.t+=d;us-=d}}
+function fit(c){const r=c.getBoundingClientRect(),d=devicePixelRatio||1;if(c.width!==Math.round(r.width*d)||c.height!==Math.round(r.height*d)){c.width=Math.round(r.width*d);c.height=Math.round(r.height*d)}const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);return[x,r.width,r.height]}
+function drawStage(){
+ const[x,W,H]=fit($('cv'));const top=800,gy=H-44,Y=z=>gy-(gy-50)*z/top;
+ const g=x.createLinearGradient(0,0,0,gy);g.addColorStop(0,'#9CC7EA');g.addColorStop(1,'#E8F3FB');x.fillStyle=g;x.fillRect(0,0,W,H);
+ x.fillStyle='#5E9E4F';x.fillRect(0,gy,W,H-gy);
+ x.fillStyle='#2A3A52';x.font='13px Inconsolata, monospace';x.textAlign='right';
+ for(let z=0;z<=top;z+=100){const y=Y(z);x.globalAlpha=.5;x.fillRect(W-12,y,12,1);if(z%200===0)x.fillText(z+' cm',W-16,y+4);x.globalAlpha=1}
+ if(S.act){const ty=Y(Math.min(S.target,top));x.setLineDash([6,6]);x.strokeStyle='#4F81BD';x.lineWidth=2;x.beginPath();x.moveTo(10,ty);x.lineTo(W-70,ty);x.stroke();x.setLineDash([]);
+  x.fillStyle='#385D8A';x.textAlign='left';x.font='700 14px Carlito, sans-serif';x.fillText(L.target+Math.round(S.target)+' cm',40,ty-8)}
+ const cx=W*.5,cy=Y(Math.min(S.z,770))-14,s=clamp(W/480,.7,1.25);
+ x.globalAlpha=.22*(1-Math.min(.8,S.z/top));x.fillStyle='#000';x.beginPath();x.ellipse(cx,gy+7,66*s,6,0,0,7);x.fill();x.globalAlpha=1;
+ drone(x,cx,cy,s);
+ const bw=12,bh=130,bx=14,by=gy-bh-12,f=(S.out-1000)/1000;
+ x.fillStyle='#00000030';x.fillRect(bx,by,bw,bh);x.fillStyle='#4F81BD';x.fillRect(bx,by+bh*(1-f),bw,bh*f);
+ x.fillStyle='#10223a';x.font='700 13px Carlito, sans-serif';x.textAlign='left';x.fillText(Math.round(S.out)+' PWM',bx+18,by+bh*(1-f)+4);
+}
+function drone(x,cx,cy,s){
+ S.ph+=(S.out-1000)/300;const pw=S.out>1001;
+ x.save();x.translate(cx,cy);x.scale(s,s);x.lineCap='round';
+ x.strokeStyle='#2B3446';x.lineWidth=6;x.beginPath();x.moveTo(-74,-6);x.lineTo(74,-6);x.stroke();
+ [-74,74].forEach(px=>{x.fillStyle='#2B3446';x.fillRect(px-6,-22,12,18);
+  const w=pw?40*Math.abs(Math.cos(S.ph+px)):40;x.fillStyle=pw?'#7FB8E6':'#7E8B99';x.globalAlpha=pw?.65:.95;
+  x.beginPath();x.ellipse(px,-25,Math.max(5,w),4.5,0,0,7);x.fill();x.globalAlpha=1});
+ x.fillStyle='#3A4760';x.fillRect(-32,-20,64,30);
+ x.fillStyle=S.act?'#4F81BD':'#9aa6b8';x.fillRect(-32,4,64,6);
+ x.fillStyle=S.cur&&S.cur.run?(S.cur.data?'#46D18A':'#F0A050'):'#4A5160';x.beginPath();x.arc(20,-8,4,0,7);x.fill();
+ x.strokeStyle='#2B3446';x.lineWidth=3.5;x.beginPath();x.moveTo(-22,10);x.lineTo(-30,26);x.lineTo(-38,26);x.moveTo(22,10);x.lineTo(30,26);x.lineTo(38,26);x.stroke();
+ x.restore();
+}
+function chart(){
+ const[x,W,H]=fit($('ch'));x.clearRect(0,0,W,H);const h=S.hist;if(h.length<2)return;
+ const Lm=46,R=8,T=8,B=22,t0=h[0].t,t1=Math.max(h[h.length-1].t,t0+1),X=t=>Lm+(W-Lm-R)*(t-t0)/(t1-t0),Y=v=>T+(H-T-B)*(1-(v-1000)/1000),mute=css('--mute');
+ h.forEach((p,i)=>{const n=h[i+1];if(n&&p.cut){x.fillStyle=css('--red');x.globalAlpha=.13;x.fillRect(X(p.t),T,X(n.t)-X(p.t)+.5,H-T-B);x.globalAlpha=1}});
+ x.font='13px Inconsolata, monospace';x.fillStyle=mute;x.textAlign='right';
+ [1000,1250,1500,1750,2000].forEach(v=>{x.globalAlpha=.25;x.fillRect(Lm,Y(v),W-Lm-R,1);x.globalAlpha=1;x.fillText(v,Lm-6,Y(v)+4)});
+ x.textAlign='center';if(W>520)for(let s=Math.ceil(t0*2)/2;s<=t1;s+=.5)x.fillText(s.toFixed(1).replace('.',L.dec)+' s',X(s),H-5);
+ const ln=(f,col,w,dash)=>{x.setLineDash(dash||[]);x.strokeStyle=col;x.lineWidth=w;x.beginPath();h.forEach((p,i)=>x[i?'lineTo':'moveTo'](X(p.t),Y(f(p))));x.stroke();x.setLineDash([])};
+ ln(p=>p.stk,css('--ok'),2,[5,4]);ln(p=>p.cmd,'#4F81BD',2.4);
+}
+const tf=b=>b?'t':'f';
+function table(){
+ const c=S.cols;if(!c.length)return;
+ const cell=(v,cl,i)=>`<td class="${cl||''}${c[i].inCut?' cut':''}${i===c.length-1?' now':''}">${v}</td>`;
+ const row=(lab,f,sep)=>`<tr${sep?' class="sep"':''}><td>${lab}</td>${c.map((p,i)=>{const[v,cl]=f(p);return cell(v,cl,i)}).join('')}</tr>`;
+ const low=p=>D.v==='nohold'&&!p.run;
+ $('ck').innerHTML=`<thead><tr><th>${L.rowCyc}</th>${c.map(p=>`<th>${p.k}</th>`).join('')}</tr></thead><tbody>`+
+  row(L.rowData,p=>[tf(p.data),p.data?'t':'f'])+
+  row('delta_us (ms)',p=>[p.delta/1000,''])+
+  row('run_step',p=>[tf(p.run),p.run?(p.data?'t':'fbk'):'f'])+
+  row('step(x when run_step)',p=>[p.step==null?'':Math.round(p.step),''])+
+  row('held_pid',p=>[Math.round(p.pid),low(p)?'k1000':''])+
+  row(L.rowStick,p=>[p.stick,''],true)+
+  row('cmd_pwm',p=>[Math.round(p.act?p.pid:p.man),p.act&&low(p)?'k1000':''])+'</tbody>';
+}
+function ui(){
+ $('hZ').textContent=Math.round(S.z)+' cm';
+ const c=S.cur;
+ if(!c){$('look').innerHTML=L.look[demo][0];$('cE').querySelector('span').textContent='';$('cA').querySelector('span').textContent=L.aRun;$('sel').innerHTML='';return}
+ if(c.k===lastK)return;lastK=c.k;
+ $('hT').textContent='tick '+c.k;$('hCut').hidden=!c.inCut;
+ $('hMode').textContent=c.act?L.modeOn:L.modeOff;
+ const E=$('cE');E.className='bx'+(c.inCut?' lost':'');E.querySelector('span').textContent=c.inCut?L.eCut:c.data?L.eNew:L.eNone;
+ const A=$('cA');A.className='bx us'+(c.run?'':' dim');A.querySelector('span').textContent=c.run?L.aRun+(c.data?'':L.aFb):L.aFrz;
+ $('cM').querySelector('span').textContent=Math.round(S.out)+' PWM';
+ $('cK').querySelector('span').textContent=c.stick+(D.v==='merge'&&!c.act&&c.man!==c.stick?' ('+L.read+c.man+')':'');
+ $('sel').innerHTML=c.act?L.selOn+(c.run?'':(D.v==='nohold'?L.sel1000:L.selFby)):L.selOff+(D.v==='merge'?L.selOld:L.selNow);
+ table();
+ const lk=L.look[demo],ts=c.k*TICK/1e6,ph=!D.cut?0:ts<D.cut[0]?0:ts<D.cut[0]+D.cut[1]?1:2;$('look').innerHTML=lk[Math.min(ph,lk.length-1)];
+}
+let AC=null,eng=null,snd=false;
+function audioInit(){
+ AC=new(window.AudioContext||window.webkitAudioContext)();
+ const master=AC.createGain();master.gain.value=0;master.connect(AC.destination);
+ const trem=AC.createGain();trem.gain.value=1;trem.connect(master);
+ const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=900;lp.Q.value=.7;lp.connect(trem);
+ const o1=AC.createOscillator(),o2=AC.createOscillator(),o3=AC.createOscillator();o1.type='sawtooth';o2.type='sawtooth';o2.detune.value=18;o3.type='triangle';
+ const g1=AC.createGain();g1.gain.value=.3;const g3=AC.createGain();g3.gain.value=.12;o1.connect(g1);o2.connect(g1);g1.connect(lp);o3.connect(g3);g3.connect(lp);
+ const nb=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate),d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+ const ns=AC.createBufferSource();ns.buffer=nb;ns.loop=true;const bp=AC.createBiquadFilter();bp.type='bandpass';bp.Q.value=.9;const gn=AC.createGain();gn.gain.value=.35;ns.connect(bp);bp.connect(gn);gn.connect(lp);
+ const lfo=AC.createOscillator();lfo.frequency.value=6;const lg=AC.createGain();lg.gain.value=.18;lfo.connect(lg);lg.connect(trem.gain);
+ [o1,o2,o3,ns,lfo].forEach(n=>n.start());eng={master,lp,o1,o2,o3,bp,lfo};
+}
+function audio(){
+ if(!eng)return;const t=AC.currentTime,th=clamp((S.out-1000)/1000,0,1),on=snd&&playing&&!S.crash&&S.out>1001,f=55+th*260;
+ eng.o1.frequency.setTargetAtTime(f,t,.05);eng.o2.frequency.setTargetAtTime(f,t,.05);eng.o3.frequency.setTargetAtTime(f*4,t,.05);
+ eng.bp.frequency.setTargetAtTime(400+th*2600,t,.05);eng.lp.frequency.setTargetAtTime(500+th*2500,t,.05);eng.lfo.frequency.setTargetAtTime(4+th*12,t,.1);
+ eng.master.gain.setTargetAtTime(on?.04+.16*th:0,t,.08);
+}
+function click(data){
+ if(!eng||!snd||speed>0.1)return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();
+ o.type='sine';o.frequency.value=data?1760:880;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.12,t+.004);g.gain.exponentialRampToValueAtTime(.0001,t+.06);
+ o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+.07);
+}
+function toggleSound(){try{if(!AC)audioInit();AC.resume()}catch(e){return}snd=!snd;$('snd').setAttribute('aria-pressed',snd);$('snd').textContent=snd?L.sndOn:L.sndOff}
+function syncPilot(){$('sw').setAttribute('aria-checked',S.modeReq);$('sw').textContent=S.modeReq?L.swOn:L.swOff;$('stk').value=S.stick;$('stkV').textContent=S.stick}
+function setStick(v){S.auto=false;S.stick=clamp(Math.round(v/10)*10,1000,2000);syncPilot()}
+function toggleMode(){S.modeReq=!S.modeReq;syncPilot()}
+function pause(p){if(S.crash)return;playing=p;$('play').textContent=p?L.pause:L.play}
+let last=performance.now();
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(playing)advance(dt*1e6*speed);if(S.auto){$('stk').value=S.stick;$('stkV').textContent=S.stick}drawStage();chart();ui();audio();requestAnimationFrame(loop)}
+$('play').addEventListener('click',()=>pause(!playing));
+$('tick').addEventListener('click',()=>{if(S.crash)return;pause(false);advance(S.k*TICK-S.t+1)});
+$('again').addEventListener('click',reset);
+$('spd').addEventListener('change',e=>speed=+e.target.value);
+$('snd').addEventListener('click',toggleSound);
+$('sw').addEventListener('click',toggleMode);
+$('stk').addEventListener('input',e=>setStick(+e.target.value));
+document.querySelectorAll('.demo').forEach(b=>b.addEventListener('click',()=>{demo=b.dataset.d;reset()}));
+document.querySelectorAll('.lang button').forEach(b=>b.addEventListener('click',()=>setLang(b.dataset.l)));
+document.addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea'))return;
+ if(e.key==='ArrowUp'){setStick(S.stick+10);e.preventDefault()}else if(e.key==='ArrowDown'){setStick(S.stick-10);e.preventDefault()}
+ else if(e.key==='a'||e.key==='A')toggleMode();else if(e.key===' '){pause(!playing);e.preventDefault()}else if(e.key==='t'||e.key==='T')$('tick').click();else if(e.key==='s'||e.key==='S')toggleSound()});
+applyLang();reset();requestAnimationFrame(loop);
+}
+</script>
+</body></html>
